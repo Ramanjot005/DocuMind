@@ -29,13 +29,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow the React frontend to call this API during development.
+# Allow the React frontend to call this API; restrict methods/headers to what the app uses.
+cors_origins = settings.cors_origins_list
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=cors_origins,
+    allow_credentials="*" not in cors_origins,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 # Register API routers

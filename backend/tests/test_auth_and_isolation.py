@@ -1,5 +1,7 @@
 """Tests for JWT authentication, MongoDB persistence, and per-user FAISS isolation."""
 
+from datetime import datetime, timedelta, timezone
+import io
 from pathlib import Path
 import secrets
 import tempfile
@@ -7,7 +9,10 @@ import unittest
 import uuid
 
 from bson import ObjectId
+import docx
 from fastapi.testclient import TestClient
+import jwt
+import pymupdf
 from pymongo import MongoClient
 
 from app.core.config import settings
@@ -289,6 +294,111 @@ class TestAuthAndUserIsolation(unittest.TestCase):
         self.assertEqual(del2.status_code, 200)
         self.assertEqual(del2.json()["remaining_indexed_chunks"], 0)
         self.assertEqual(self.rag_service.get_vector_store(owner_id=user_id).total_chunks, 0)
+
+    def test_expired_jwt_and_long_password_validation(self) -> None:
+        user = self._register_user("Expiry User", "expiry@example.com", "ValidPass123!")
+
+        expired_payload = {
+            "sub": user["user"]["id"],
+            "email": "expiry@example.com",
+            "iat": datetime.now(timezone.utc) - timedelta(hours=2),
+            "exp": datetime.now(timezone.utc) - timedelta(minutes=5),
+        }
+        expired_token = jwt.encode(
+            expired_payload,
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+
+        me_resp = self.client.get(
+            "/api/auth/me",
+            headers=self._auth_headers(expired_token),
+        )
+        self.assertEqual(me_resp.status_code, 401)
+
+        docs_resp = self.client.get(
+            "/api/documents",
+            headers=self._auth_headers(expired_token),
+        )
+        self.assertEqual(docs_resp.status_code, 401)
+
+        # >72 UTF-8 byte password should return 400 (not 503).
+        long_pw_resp = self.client.post(
+            "/api/auth/register",
+            json={
+                "name": "Long Pw",
+                "email": "longpw@example.com",
+                "password": "é" * 40,
+            },
+        )
+        self.assertEqual(long_pw_resp.status_code, 400)
+
+    def test_pdf_docx_upload_persistence_and_file_size_limit(self) -> None:
+        user = self._register_user("Persist User", "persist@example.com", "PersistPass123!")
+        token = user["access_token"]
+        user_id = user["user"]["id"]
+
+        # Create real 2-page PDF bytes
+        pdf_doc = pymupdf.open()
+        p1 = pdf_doc.new_page()
+        p1.insert_text((72, 72), "DocuMind Phase 5 overview on page one.")
+        p2 = pdf_doc.new_page()
+        p2.insert_text((72, 72), "FAISS vector persistence details are located on page two.")
+        pdf_bytes = pdf_doc.tobytes()
+        pdf_doc.close()
+
+        pdf_up = self.client.post(
+            "/api/documents/upload",
+            headers=self._auth_headers(token),
+            files={"file": ("persistence.pdf", pdf_bytes, "application/pdf")},
+        )
+        self.assertEqual(pdf_up.status_code, 201, pdf_up.text)
+        self.assertEqual(pdf_up.json()["pages_extracted"], 2)
+
+        # Create real DOCX bytes
+        word_doc = docx.Document()
+        word_doc.add_paragraph("MongoDB stores user accounts and document metadata.")
+        docx_buffer = io.BytesIO()
+        word_doc.save(docx_buffer)
+
+        docx_up = self.client.post(
+            "/api/documents/upload",
+            headers=self._auth_headers(token),
+            files={
+                "file": (
+                    "storage.docx",
+                    docx_buffer.getvalue(),
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        self.assertEqual(docx_up.status_code, 201, docx_up.text)
+
+        # Simulate backend restart by creating a new RAGService pointed at the same FAISS directory.
+        restarted_rag = RAGService(
+            embedding_service=self.embedding_service,
+            faiss_base_dir=self.tmp_path / "faiss_indexes",
+        )
+        matches = restarted_rag.retrieve_relevant_chunks(
+            "Where are FAISS vector persistence details located?",
+            owner_id=user_id,
+        )
+        self.assertGreaterEqual(len(matches), 1)
+        self.assertEqual(matches[0]["filename"], "persistence.pdf")
+        self.assertEqual(matches[0]["page_number"], 2)
+
+        # Verify upload size limit returns 413 Content Too Large.
+        orig_limit = settings.MAX_UPLOAD_SIZE_MB
+        try:
+            settings.MAX_UPLOAD_SIZE_MB = 0
+            oversized = self.client.post(
+                "/api/documents/upload",
+                headers=self._auth_headers(token),
+                files={"file": ("tiny.txt", b"hello world", "text/plain")},
+            )
+            self.assertEqual(oversized.status_code, 413)
+        finally:
+            settings.MAX_UPLOAD_SIZE_MB = orig_limit
 
 
 if __name__ == "__main__":

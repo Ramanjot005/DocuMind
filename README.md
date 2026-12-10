@@ -141,6 +141,7 @@ Copy `.env.example` to `.env` in the repository root (`DocuMind/.env`) and fill 
 | `LLM_MODEL` | `gpt-4o-mini` | LLM chat model name |
 | `UPLOAD_DIR` | `backend/storage/uploads` | Directory for uploaded documents |
 | `FAISS_DIR` | `backend/storage/faiss_indexes` | Directory for FAISS index files |
+| `MAX_UPLOAD_SIZE_MB` | `20` | Maximum allowed upload size per file (MB) |
 | `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Backend URL used by the Vite React frontend |
 
 ---
@@ -218,3 +219,32 @@ From the root `DocuMind/` folder:
 ```powershell
 npm --prefix frontend test
 ```
+
+---
+
+## Deployment Preparation & Requirements
+
+Before deploying DocuMind to production (Phase 6), make sure the following infrastructure and security requirements are in place:
+
+1. **Persistent File Storage (Critical for Documents & FAISS)**
+   - DocuMind stores uploaded documents (`UPLOAD_DIR`) and per-user FAISS indexes (`FAISS_DIR`) on disk.
+   - Cloud hosts with ephemeral filesystems (e.g., standard Render/Railway/Fly containers) wipe local files on redeploy or restart. Mount a **persistent disk/volume** at `backend/storage` (or point `UPLOAD_DIR` and `FAISS_DIR` to the mounted volume path).
+   - Run the backend as a **single worker/instance** when using local disk FAISS indexes, or move vector storage to a shared vector database before scaling horizontally.
+
+2. **Managed MongoDB**
+   - Provision a hosted MongoDB cluster (such as MongoDB Atlas) and set `MONGODB_URI` and `MONGODB_DB_NAME` in your backend environment.
+   - Restrict MongoDB network access / IP allowlists and enforce strong database user credentials.
+
+3. **Production Environment Secrets & CORS**
+   - Generate a strong `JWT_SECRET_KEY` (`python -c "import secrets; print(secrets.token_hex(32))"`).
+   - Set a valid `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`.
+   - Set `CORS_ORIGINS` strictly to your deployed frontend origin(s) (e.g., `https://your-app.vercel.app`)—never use `*` in production.
+   - Set `VITE_API_BASE_URL` at frontend build time to your deployed FastAPI HTTPS URL.
+
+4. **Backend Compute & Memory**
+   - `sentence-transformers` + PyTorch + `all-MiniLM-L6-v2` + `faiss-cpu` require roughly **1.5–2 GB RAM** (prefer at least a 2 GB RAM backend instance).
+   - Pre-warm or cache the HuggingFace model (`~/.cache/huggingface`) during Docker/image build to avoid slow cold starts.
+
+5. **Production Commands**
+   - **Frontend build:** `npm --prefix frontend run build` (serves static assets from `frontend/dist/`).
+   - **Backend server:** `uvicorn app.main:app --host 0.0.0.0 --port 8000` (inside `backend/`).

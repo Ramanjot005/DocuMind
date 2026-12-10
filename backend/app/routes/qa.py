@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.security import get_current_user
 from app.models.auth import UserResponse
 from app.models.rag import QuestionRequest, QuestionResponse
+from app.services.llm_service import LLMServiceError
 from app.services.rag_service import RAGService, get_rag_service
 
 router = APIRouter(prefix="/qa", tags=["Q&A"])
@@ -23,6 +24,11 @@ def ask_question(
             top_k=payload.top_k,
             owner_id=current_user.id,
         )
+    except LLMServiceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
     except ValueError as exc:
         message = str(exc)
         status_code = (

@@ -1,11 +1,15 @@
 """LLM answer generation service grounded in retrieved document chunks."""
 
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 
 from app.core.config import settings
 
 NOT_FOUND_MESSAGE = "I could not find the answer in the uploaded documents."
 _PLACEHOLDER_KEYS = {"", "replace-with-your-llm-api-key"}
+
+
+class LLMServiceError(RuntimeError):
+    """Raised when the upstream LLM API fails or is unreachable."""
 
 
 class LLMService:
@@ -54,14 +58,20 @@ class LLMService:
         )
 
         client = self._get_client()
-        response = client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.1,
-        )
+        try:
+            response = client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.1,
+            )
+        except OpenAIError as exc:
+            raise LLMServiceError(
+                "Unable to generate an answer from the configured LLM provider. "
+                "Please verify LLM_API_KEY, LLM_BASE_URL, and LLM_MODEL."
+            ) from exc
 
         content = response.choices[0].message.content
         return content.strip() if content else NOT_FOUND_MESSAGE

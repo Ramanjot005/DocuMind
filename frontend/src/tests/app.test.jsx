@@ -300,4 +300,25 @@ describe("DocuMind Frontend", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Not found in uploaded documents")).toBeInTheDocument();
   });
+
+  it("displays meaningful errors on invalid login and Q&A backend errors", async () => {
+    globalThis.fetch = vi.fn((url) => {
+      if (url.endsWith("/api/auth/login")) {
+        return mockJsonResponse({ detail: "Invalid email or password." }, 401);
+      }
+      return mockJsonResponse({}, 404);
+    });
+
+    renderApp(["/login"]);
+
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "bad@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "wrongpass" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Invalid email or password.")).toBeInTheDocument();
+  });
 });

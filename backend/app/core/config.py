@@ -40,9 +40,10 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "https://api.openai.com/v1"
     LLM_MODEL: str = "gpt-4o-mini"
 
-    # Local storage folders
+    # Local storage & upload limits
     UPLOAD_DIR: str = "backend/storage/uploads"
     FAISS_DIR: str = "backend/storage/faiss_indexes"
+    MAX_UPLOAD_SIZE_MB: int = 20
 
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE),

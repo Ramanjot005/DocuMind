@@ -40,6 +40,12 @@ def register_user(
             detail="Name cannot be empty.",
         )
 
+    if len(payload.password.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at most 72 bytes long.",
+        )
+
     email = payload.email.strip().lower()
 
     try:

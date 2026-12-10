@@ -2,7 +2,6 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-import shutil
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -55,6 +54,12 @@ def upload_document(
         )
 
     safe_filename = Path(file.filename).name
+    if not safe_filename or safe_filename in {".", ".."}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file name.",
+        )
+
     extension = Path(safe_filename).suffix.lower()
     if extension not in SUPPORTED_EXTENSIONS:
         supported = ", ".join(sorted(SUPPORTED_EXTENSIONS))
@@ -63,6 +68,7 @@ def upload_document(
             detail=f"Unsupported file type '{extension}'. Allowed types: {supported}",
         )
 
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     doc_object_id = ObjectId()
     document_id = str(doc_object_id)
 
@@ -76,8 +82,16 @@ def upload_document(
         )
 
     try:
+        bytes_written = 0
         with destination.open("wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while chunk := file.file.read(1024 * 1024):
+                bytes_written += len(chunk)
+                if bytes_written > max_bytes:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB.",
+                    )
+                buffer.write(chunk)
 
         upload_result = rag_service.ingest_document(
             destination,
@@ -99,6 +113,9 @@ def upload_document(
             }
         )
         return upload_result
+    except HTTPException:
+        destination.unlink(missing_ok=True)
+        raise
     except ValueError as exc:
         destination.unlink(missing_ok=True)
         raise HTTPException(
@@ -195,9 +212,11 @@ def delete_document(
     )
 
     user_upload_dir = _get_user_upload_dir(current_user.id).resolve()
-    stored_path = Path(doc.get("file_path", "")).resolve()
-    if stored_path.is_relative_to(user_upload_dir):
-        stored_path.unlink(missing_ok=True)
+    raw_file_path = doc.get("file_path")
+    if raw_file_path:
+        stored_path = Path(raw_file_path).resolve()
+        if stored_path.is_relative_to(user_upload_dir):
+            stored_path.unlink(missing_ok=True)
 
     return DeleteDocumentResponse(
         message="Document deleted successfully.",
