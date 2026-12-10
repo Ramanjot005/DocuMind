@@ -1,0 +1,42 @@
+# Environment files (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# Python, virtual environments & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+frontend/.vite/
+
+# Logs, temporary files & private keys
+*.log
+*.tmp
+*.temp
+*.pem
+*.key
+
+# Local uploaded documents and FAISS vector indexes
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+backend/storage/faiss_indexes/*
+!backend/storage/faiss_indexes/.gitkeep
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

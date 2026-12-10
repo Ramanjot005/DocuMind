@@ -1,0 +1,21 @@
+# Web framework & ASGI server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+
+# Environment & configuration
+python-dotenv>=1.0.1
+pydantic-settings>=2.6.0
+pydantic[email]>=2.9.0
+
+# Database & authentication (used in Auth & Documents phases)
+pymongo>=4.10.0
+pyjwt>=2.9.0
+bcrypt>=4.2.0
+
+# Document parsing & RAG pipeline (used in RAG phases)
+pymupdf>=1.24.0
+python-docx>=1.1.2
+sentence-transformers>=3.3.0
+faiss-cpu>=1.9.0
+openai>=1.55.0
