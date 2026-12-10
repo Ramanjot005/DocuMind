@@ -2,24 +2,25 @@
 
 DocuMind is a beginner-friendly, modular full-stack Retrieval-Augmented Generation (RAG) application. Users can register and log in securely, upload PDF, DOCX, and TXT documents, ask questions grounded in their uploaded content, and receive answers with filename and page-number source citations—with strict per-user document and vector search isolation.
 
-> **Current Status (Phases 1–3 Complete):** Backend authentication, MongoDB integration, per-user FAISS isolation, document upload/deletion, RAG Q&A APIs, and the React starter shell are implemented. The full React Auth & Chat UI is planned for Phase 4.
+> **Status (Phases 1–4 Complete):** Full-stack application complete with FastAPI + MongoDB + FAISS backend, JWT authentication, per-user isolation, and a responsive light-theme React frontend for auth, dashboard, document management, and AI chat with citations.
 
 ---
 
 ## Features
 
-- **Secure Authentication:** Registration and login with `bcrypt` password hashing and JWT Bearer tokens.
-- **Multi-Format Document Ingestion:** Extracts text from `.pdf` (PyMuPDF), `.docx` (`python-docx`), and `.txt` files while preserving filename and page-number metadata.
+- **Secure Authentication:** Registration and login pages connected to `POST /api/auth/register` and `POST /api/auth/login` with `bcrypt` password hashing, JWT Bearer tokens, `GET /api/auth/me` session verification, protected routes, and expired-token handling.
+- **Dashboard & Navigation:** Responsive light-theme UI with sidebar navigation, personalized welcome card, document/page/chunk metrics, and quick upload/chat actions.
+- **Multi-Format Document Management:** Upload `.pdf` (PyMuPDF), `.docx` (`python-docx`), and `.txt` files, view uploaded metadata, and delete documents from MongoDB, disk, and FAISS.
 - **Overlapping Text Chunking:** Configurable `CHUNK_SIZE` and `CHUNK_OVERLAP` per page so citations always retain accurate page numbers.
 - **Semantic Vector Search:** Generates L2-normalized embeddings with `Sentence-Transformers` and searches with `FAISS` (`IndexFlatIP`).
-- **Grounded Q&A with Citations:** Answers questions using an OpenAI-compatible LLM API with `[filename, page_number]` citations, returning an explicit not-found response when the answer is missing from the uploaded documents.
+- **AI Document Chat with Citations:** Interactive Q&A chat interface displaying grounded answers with `[filename, page_number]` citation cards and snippets, plus clear notices when an answer is not supported by uploaded documents.
 - **Per-User Isolation:** Each user's files (`backend/storage/uploads/<user_id>/`), MongoDB metadata, and FAISS index (`backend/storage/faiss_indexes/<user_id>/`) are strictly isolated, with ownership validation on every request.
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, JavaScript, Tailwind CSS
+- **Frontend:** React 19, Vite, React Router, JavaScript, Tailwind CSS v4, Vitest + React Testing Library
 - **Backend:** Python 3.12, FastAPI, Uvicorn, Pydantic Settings
 - **Database & Auth:** MongoDB (`pymongo`), JWT (`PyJWT`), `bcrypt`
 - **RAG Pipeline:** PyMuPDF (`pymupdf`), `python-docx`, `sentence-transformers`, `faiss-cpu`, `openai`
@@ -68,12 +69,15 @@ DocuMind/
     ├── index.html
     ├── package.json
     ├── vite.config.js                    # Vite + Tailwind v4 config (reads root .env)
+    ├── vitest.config.js                  # Vitest + jsdom test configuration
     └── src/
-        ├── api/client.js                 # Backend API helper
-        ├── components/                   # Reusable UI components (upcoming Phase 4)
-        ├── context/                      # React context (upcoming Phase 4)
-        ├── pages/                        # App pages (upcoming Phase 4)
-        ├── App.jsx                       # Starter UI with backend health check
+        ├── api/client.js                 # Backend API client with JWT & 401 handling
+        ├── components/                   # ProtectedRoute, GuestRoute, SidebarLayout, Upload, List, ChatMessage
+        ├── context/AuthContext.jsx       # Auth state, /api/auth/me check & logout
+        ├── hooks/useDocuments.js         # Document listing, upload & deletion hook
+        ├── pages/                        # Login, Register, Dashboard, Documents & Chat pages
+        ├── tests/                        # Vitest + React Testing Library test suite
+        ├── App.jsx                       # Application routes & AuthProvider
         ├── index.css                     # Tailwind CSS entry
         └── main.jsx                      # React DOM entry point
 ```
@@ -137,7 +141,7 @@ Copy `.env.example` to `.env` in the repository root (`DocuMind/.env`) and fill 
 | `LLM_MODEL` | `gpt-4o-mini` | LLM chat model name |
 | `UPLOAD_DIR` | `backend/storage/uploads` | Directory for uploaded documents |
 | `FAISS_DIR` | `backend/storage/faiss_indexes` | Directory for FAISS index files |
-| `VITE_API_BASE_URL` | `http://localhost:8000` | Backend URL used by the Vite React frontend |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Backend URL used by the Vite React frontend |
 
 ---
 
@@ -196,8 +200,9 @@ npm --prefix frontend run build
 
 ---
 
-## Running Backend Tests
+## Running Tests
 
+### Backend Tests
 Make sure MongoDB is running locally, then run the full test suite from `backend/`:
 
 ```powershell
@@ -206,3 +211,10 @@ cd backend
 ```
 
 > The authentication and isolation tests create a temporary `documind_test_*` database and temporary storage folders, then clean them up automatically without modifying real user data.
+
+### Frontend Tests
+From the root `DocuMind/` folder:
+
+```powershell
+npm --prefix frontend test
+```
